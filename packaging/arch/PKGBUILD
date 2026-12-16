@@ -1,0 +1,32 @@
+# 从项目检出目录构建。常规安装：cd packaging/arch && makepkg -si
+pkgname=linkdesk
+pkgver=1.2.7
+pkgrel=1
+pkgdesc='Peer-to-peer file transfer for Qt desktops and headless servers'
+arch=('x86_64')
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'libsecret' 'openssl' 'qt6-base' 'qt6-declarative' 'qt6-svg')
+makedepends=('cmake' 'ninja')
+optdepends=('qt6-wayland: Wayland desktop integration'
+            'org.freedesktop.secrets: unlock the desktop identity through a keyring')
+options=('!debug')
+
+# makepkg 默认写入当前目录；若用户指定了 PKGDEST，继续使用指定目录。
+if [[ $PKGDEST == "$startdir" ]]; then
+    PKGDEST=$(realpath -m "$startdir/../../dist/linux/archlinux")
+fi
+
+build() {
+    cmake -S "$startdir/../.." -B "$srcdir/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
+    if ! grep -Fxq "CMAKE_PROJECT_VERSION:STATIC=$pkgver" "$srcdir/build/CMakeCache.txt"; then
+        printf 'PKGBUILD version %s differs from the configured LinkDesk version.\n' "$pkgver" >&2
+        return 1
+    fi
+    cmake --build "$srcdir/build"
+}
+
+package() {
+    mkdir -p "$PKGDEST"
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+}

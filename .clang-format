@@ -1,0 +1,6 @@
+BasedOnStyle: WebKit
+IndentWidth: 4
+ColumnLimit: 110
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+SortIncludes: CaseSensitive

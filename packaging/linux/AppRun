@@ -1,0 +1,16 @@
+#!/bin/sh
+# 只为此进程提供随包的密钥环客户端，系统文件管理器仍使用自己的动态库。
+appdir=$(dirname "$(readlink -f "$0")")
+export PATH="$appdir/usr/libexec/linkdesk:$PATH"
+case ${APPDIR##*/} in
+    appimage_extracted_*) export APPIMAGE_EXTRACT_AND_RUN=1 ;;
+esac
+# Portal 通过 D-Bus 调用当前桌面的文件选择器，避免混用宿主与随包 Qt 的主题插件。
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:KDE:*|*:GNOME:*)
+        case ${QT_QPA_PLATFORMTHEME:-} in
+            ''|kde|kde6|gnome|gtk3) export QT_QPA_PLATFORMTHEME=xdgdesktopportal ;;
+        esac
+        ;;
+esac
+exec "$appdir/usr/bin/linkdesk" "$@"

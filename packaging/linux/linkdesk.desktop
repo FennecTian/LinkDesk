@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=LinkDesk
+GenericName=File Transfer
+GenericName[zh_CN]=文件互传
+GenericName[zh_TW]=檔案互傳
+Comment=Send and receive files with paired devices
+Comment[zh_CN]=与已配对的设备收发文件
+Comment[zh_TW]=與已配對的裝置收發檔案
+Exec=linkdesk
+Icon=linkdesk
+Terminal=false
+Categories=Network;FileTransfer;

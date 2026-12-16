@@ -1,0 +1,46 @@
+# Local builds, packages and runtime data
+/build*/
+/dist/
+/out/
+/profiles/
+/CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+/Testing/
+*.sqlite
+*.sqlite-*
+*.log
+
+# Private project notes, original drafts and raw test reports
+/private/
+文件互传原始想法.md
+文件互传界面原型.html
+文件互传技术方案.md
+/docs/windows-acceptance.json
+/docs/windows-wifi-*.json
+
+# Local signing and authentication material
+*.p12
+*.pfx
+*.dpapi
+*.jks
+*.keystore
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+local.properties
+
+# Editors and tool caches
+*.user
+__pycache__/
+*.pyc
+.vscode
+.idea/
+.vs/
+.gradle/
+.cache/
+.venv/
+.DS_Store
+Thumbs.db

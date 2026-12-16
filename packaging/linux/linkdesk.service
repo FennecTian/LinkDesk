@@ -1,0 +1,17 @@
+[Unit]
+Description=LinkDesk file transfer server
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=linkdesk --headless --profile %h/.local/share/linkdesk-server --socket %t/linkdesk/control.sock
+LoadCredential=linkdesk-passphrase:%h/.config/linkdesk/server.passphrase
+RuntimeDirectory=linkdesk
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

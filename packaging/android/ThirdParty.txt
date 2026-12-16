@@ -1,0 +1,18 @@
+LinkDesk for Android
+
+LinkDesk is licensed under the MIT license in LICENSE.
+
+The APK uses shared Qt 6.11.2 libraries and QML plugins. The release uses
+open-source Qt. See licenses/Qt-LICENSE.txt, licenses/LGPL-3.0-only.txt,
+licenses/GPL-3.0-only.txt and the component notices in licenses/qt-sbom/.
+Qt sources: https://download.qt.io/archive/qt/6.11/6.11.2/submodules/
+
+OpenSSL 3.5.9 is licensed under the Apache License 2.0. The Android build
+provides libcrypto_3.so and libssl_3.so. See licenses/OpenSSL-LICENSE.txt.
+Source: https://github.com/openssl/openssl/releases/tag/openssl-3.5.9
+
+The Android NDK supplies the LLVM C++ shared runtime. Its notices are in
+licenses/Android-NDK-NOTICE.txt. Source: https://android.googlesource.com/toolchain/llvm-project/
+AndroidX Core and the Kotlin runtime use the Apache License 2.0.
+Sources: https://android.googlesource.com/platform/frameworks/support/
+and https://github.com/JetBrains/kotlin

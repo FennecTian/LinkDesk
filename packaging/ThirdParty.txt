@@ -1,0 +1,20 @@
+LinkDesk for Windows - third-party software
+
+The Windows build uses shared Qt 6 libraries from The Qt Company Ltd. and
+other contributors. The deployed libraries can be replaced with compatible
+builds. See licenses/Qt-LICENSE.txt for license terms and licenses/qt-sbom
+for the upstream copyright notices, package versions and licenses.
+Qt source archives: https://download.qt.io/archive/qt/
+
+OpenSSL is distributed under the Apache License, Version 2.0.
+See licenses/OpenSSL-LICENSE.txt.
+Source: https://github.com/openssl/openssl
+
+The MinGW-w64 distribution supplies the GCC and winpthreads runtime DLLs.
+See licenses/gcc, licenses/mingw-w64 and licenses/winpthreads.
+Source: https://www.mingw-w64.org/ and https://gcc.gnu.org/
+
+The Windows installer is built with Inno Setup. See licenses/Inno-Setup.txt.
+Source: https://github.com/jrsoftware/issrc
+Simplified and Traditional Chinese installer translations are from Inno Setup
+revision 660c7d04b88f98a9813b55c677182281c74e2d76, Files/Languages.
