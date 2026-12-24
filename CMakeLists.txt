@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(LinkDesk VERSION 1.2.7 LANGUAGES CXX)
+project(LinkDesk VERSION 1.2.8 LANGUAGES CXX)
 if(ANDROID)
     set(key_protection platform/android/keyprotection.cpp)
 elseif(WIN32)
@@ -23,7 +23,7 @@ find_package(OpenSSL 3 REQUIRED)
 add_library(linkdesk_core STATIC
     app/Engine.cpp
     core/network/identity.cpp core/network/transport.cpp core/network/ChannelPaths.cpp core/network/tlstunnel.cpp
-    core/protocol/wire.cpp ${key_protection}
+    core/protocol/wire.cpp core/protocol/ProtocolClock.cpp ${key_protection}
     core/routing/Routes.cpp core/topology/Topology.cpp core/topology/IndirectTrust.cpp core/services/Router.cpp
     core/transfer/Mp4Audio.cpp core/transfer/TransferService.cpp)
 target_include_directories(linkdesk_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

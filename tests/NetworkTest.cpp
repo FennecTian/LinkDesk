@@ -168,6 +168,11 @@ int main(int argc, char **argv) {
     });
     VERIFY(a.send(bId, frame) && b.send(aId, frame));
     VERIFY(until([&] { return delivered == 2; }));
+    // 同一条连接的两个方向各自使用收件方时钟。断开重连会更换时钟编号。
+    const auto firstClock = a.outgoingClock(bId);
+    VERIFY(!firstClock.id.isEmpty() && firstClock.id != b.outgoingClock(aId).id);
+    VERIFY(b.incomingClock(aId).accepts(firstClock.id, firstClock.deadline()));
+    VERIFY(a.incomingClock(bId).accepts(b.outgoingClock(aId).id, b.outgoingClock(aId).deadline()));
     VERIFY(a.importCard(c.card(u"丙"_s), false, &error));
     VERIFY(!a.neighbors().contains(cId) && !a.trustedCertificate(cId).isEmpty());
     VERIFY(b.removeChannel(aId, &error));
@@ -179,6 +184,8 @@ int main(int argc, char **argv) {
     VERIFY(b.setBlocked(aId, false, &error));
     VERIFY(b.importCard(aCard, true, &error));
     VERIFY(until([&] { return a.isOnline(bId) && b.isOnline(aId); }));
+    VERIFY(!b.incomingClock(aId).accepts(firstClock.id, firstClock.deadline()));
+    VERIFY(b.incomingClock(aId).accepts(a.outgoingClock(bId).id, a.outgoingClock(bId).deadline()));
 
     TlsTunnel client, server;
     VERIFY(client.start(a.identity(), b.identity().certificateDer(), true, &error));

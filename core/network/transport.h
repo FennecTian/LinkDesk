@@ -2,6 +2,7 @@
 #pragma once
 
 #include "identity.h"
+#include "../protocol/ProtocolClock.h"
 #include <QCborMap>
 #include <QNetworkProxy>
 #include <QObject>
@@ -75,6 +76,9 @@ public:
     QStringList neighbors() const;
     QStringList onlinePeers() const;
     bool isOnline(const QString &id) const;
+    // 只有已协商的单跳路径使用连接时钟。旧邻居和多跳路径都保留 UTC 到期时间。
+    ProtocolClock::Reference outgoingClock(const QString &target) const;
+    ProtocolClock::Reference incomingClock(const QString &peer) const;
     // 常规按需拨号遵守 dial；probe=true 用于主动实测已配置端点。
     void connectPeer(const QString &id, bool probe = false);
     bool testConnection(const QString &id, QString *error);

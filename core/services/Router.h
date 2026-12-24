@@ -35,7 +35,7 @@ private:
         // 本机在完整路径中的下标。0 是发件端，最后一个下标是收件端，中间位置只转发。
         int pos = 0;
         bool direct = false, directReady = false;
-        // bytes 是声明的单项字节数，activity 和 opened 是自 Unix 纪元起的毫秒数。
+        // bytes 是声明的单项字节数，activity 和 opened 使用 m_clock 的单调毫秒数。
         qint64 bytes = 0, activity = 0, opened = 0;
         qint64 forwardWire = 0, returnWire = 0;
         // 多跳和限速直连的两个终端持有内层 TLS；中继没有解密状态。
@@ -58,7 +58,7 @@ private:
     QHash<QString, Session> m_active;
     QHash<QString, QString> m_items;
     QHash<QString, QString> m_lastWriter;
-    // 前两表的过期时间为系统毫秒，creditAt 使用单调时钟的纳秒数给每个邻居分配发送额度。
+    // 重放记忆、重试和限速均按单调时钟计时。前两表用毫秒，creditAt 用纳秒。
     QHash<QString, qint64> m_seen, m_failed, m_creditAt;
     QHash<QString, QQueue<Packet>> m_queues;
     QTimer m_timer;

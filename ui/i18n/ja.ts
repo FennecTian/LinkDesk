@@ -1819,6 +1819,14 @@
         <translation>エンドツーエンドのハンドシェイクがタイムアウトしました</translation>
     </message>
     <message>
+        <source>建连请求已过期或时钟不匹配，请检查路径上各设备的时间</source>
+        <translation>接続要求の期限が切れたか、時計が同期していません。経路上の各デバイスの時刻を確認してください。</translation>
+    </message>
+    <message>
+        <source>未收到建连应答，请检查网络和两端时钟</source>
+        <translation>接続要求に応答がありません。ネットワークと両方のデバイスの時刻を確認してください。</translation>
+    </message>
+    <message>
         <source>拓扑记录损坏</source>
         <translation>ネットワーク構成の記録が破損しています</translation>
     </message>

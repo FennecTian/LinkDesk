@@ -1819,6 +1819,14 @@
         <translation>End-to-end handshake timed out</translation>
     </message>
     <message>
+        <source>建连请求已过期或时钟不匹配，请检查路径上各设备的时间</source>
+        <translation>The connection request expired or the clocks are out of sync. Check the time on each device along the route.</translation>
+    </message>
+    <message>
+        <source>未收到建连应答，请检查网络和两端时钟</source>
+        <translation>No response to the connection request. Check the network and the clocks on both devices.</translation>
+    </message>
+    <message>
         <source>拓扑记录损坏</source>
         <translation>Topology records are damaged</translation>
     </message>

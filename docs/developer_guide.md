@@ -1,6 +1,6 @@
 # LinkDesk 开发者手册
 
-LinkDesk 1.2.7 的 Android、Windows 桌面、Linux 桌面与 Linux 无头服务共用收发引擎。安装、首次配对与用户设置见[项目首页](../README.md)，发行包和实测范围见[1.2.7 发布与验收](release-1.2.7.md)。除非另有说明，命令均在仓库根目录执行。
+LinkDesk 1.2.8 的 Android、Windows 桌面、Linux 桌面与 Linux 无头服务共用收发引擎。安装、首次配对与用户设置见[项目首页](../README.md)，发行包和实测范围见[1.2.8 发布与验收](release-1.2.8.md)。除非另有说明，命令均在仓库根目录执行。
 
 [工程目录](#工程目录与阅读路线) · [构建环境](#构建与本地调试) · [桌面与服务入口](#应用入口工作线程和桌面界面) · [网络与传输](#网络协议与文件传输) · [维护与调试](#维护与调试) · [选择测试](#为改动选择测试) · [打包发布](#构建发布包并验证安装)
 
@@ -60,11 +60,11 @@ Windows 构建机使用 Qt 6.11.2 的 Windows 宿主工具、Android 目标套�
 
 ```powershell
 pwsh -File scripts/build-android.ps1
-adb -s emulator-5554 install -r dist/android/LinkDesk-1.2.7-android-x86_64.apk
+adb -s emulator-5554 install -r dist/android/LinkDesk-1.2.8-android-x86_64.apk
 adb -s emulator-5554 shell am start -n org.linkdesk.app/.LinkDeskActivity
 ```
 
-首次为自己的发行版本建立签名时显式传 `-InitializeSigningKey`。后续更新同一个包名时复用同一签名。默认私钥位于当前用户的 `%LOCALAPPDATA%\LinkDesk\AndroidSigning\release.p12`，口令由该 Windows 用户的 DPAPI 保护。迁移构建机时需要同时备份密钥库和可恢复的口令。版本名称来自 CMake，1.2.7 对应 Android `versionCode=10207`。
+首次为自己的发行版本建立签名时显式传 `-InitializeSigningKey`。后续更新同一个包名时复用同一签名。默认私钥位于当前用户的 `%LOCALAPPDATA%\LinkDesk\AndroidSigning\release.p12`，口令由该 Windows 用户的 DPAPI 保护。迁移构建机时需要同时备份密钥库和可恢复的口令。版本名称来自 CMake，1.2.8 对应 Android `versionCode=10208`。
 
 **从分享入口追到回执。** [LinkDeskActivity.kt](../platform/android/src/org/linkdesk/app/LinkDeskActivity.kt) 接收分享和系统文件选择器结果。[MobileDraft.kt](../platform/android/src/org/linkdesk/app/MobileDraft.kt) 用 SQLite 留存草稿和导入进度，在临时授权有效时把原始字节写入应用私有目录。`AndroidDraft` 在 Qt 主线程把状态交给会话页，点发送后沿 `Engine::command("sendDraft")` 入队。草稿的提交 UUID 也是发送方的消息 UUID。进程在提交后退出时，恢复流程可先查询原消息，再决定是否清空已提交的草稿。分享源只有在草稿、各范围发件和历史均释放引用后才回收。[Qt 桥接](../platform/android/androiddraft.cpp) · [传输服务](../core/transfer/TransferService.cpp)
 
@@ -190,10 +190,10 @@ flowchart LR
 | 要改的行为 | 先读的接口与实现 | 应保留的调用约定 |
 | --- | --- | --- |
 | 设备编号、证书、公钥指纹 | [Identity 接口](../core/network/identity.h) · [生成与装载](../core/network/identity.cpp#L95) | `idFromCertificate()` 从自签证书得到 UUID，`fingerprintOf()` 对公钥的 SPKI 编码取 SHA-256。显示名称和 IP 都可改变。 |
-| 配对、拨号、保活、断线 | [Transport 接口](../core/network/transport.h) · [套接字握手](../core/network/transport.cpp#L452) | `ready(id)` 表示 TLS、HELLO 和连接仲裁完成。`received(id, frame)` 给出当前直邻的 UUID。 |
+| 配对、拨号、保活、断线 | [Transport 接口](../core/network/transport.h) · [套接字握手](../core/network/transport.cpp#L457) | `ready(id)` 表示 TLS、HELLO 和连接仲裁完成。`received(id, frame)` 给出当前直邻的 UUID。 |
 | 在线成员、邻边与探测轮次 | [Topology 接口](../core/topology/Topology.h) · [快照与验签](../core/topology/Topology.cpp#L138) | `known()` 保留历史来源，已撤销配对的来源仅在本轮成员中可见。`graph()` 依据成员、在线直邻和相互匹配的指纹生成网络图。`Router::configureGraph()` 再从选路候选中排除已撤销的节点。 |
 | 判定线路与限额 | [Routes 接口](../core/routing/Routes.h) · [选路实现](../core/routing/Routes.cpp#L81) | `select()` 输入图、目标规则、单项类别和完整大小，输出 UUID 路径和原因。Router 按选定线路请求下一跳连接。 |
-| 发起路由、转交数据与回执 | [Router 接口](../core/services/Router.h) · [信号接线](../core/services/Router.cpp#L23) | `sendFrame()` 消费传输层的 `outgoing` 信号，`receive()` 消费直邻帧。终端在 `deliver()` 把真实业务对端交给传输层。 |
+| 发起路由、转交数据与回执 | [Router 接口](../core/services/Router.h) · [信号接线](../core/services/Router.cpp#L21) | `sendFrame()` 消费传输层的 `outgoing` 信号，`receive()` 消费直邻帧。终端在 `deliver()` 把真实业务对端交给传输层。 |
 | 编解码与端到端加密 | [wire 接口](../core/protocol/wire.h) · [帧解码](../core/protocol/wire.cpp#L84) · [TlsTunnel 接口](../core/network/tlstunnel.h) · [内层 TLS](../core/network/tlstunnel.cpp#L90) | `wire::next()` 处理半帧和粘包。`TlsTunnel` 用内存 BIO 连接 OpenSSL 与路由器，两端各自验证对方的公钥。 |
 | 收发任务、文件和历史 | [TransferService 接口](../core/transfer/TransferService.h) · [实现](../core/transfer/TransferService.cpp) | 本机入队后即可返回消息编号。送达状态由收件端完成文件提交后发出的最终回执驱动。 |
 
@@ -202,8 +202,8 @@ flowchart LR
 以 A 向 C 发送附件、B 担任中继为例。排查一次投递时，先从 `state.messages` 找出消息编号和单项编号，再按收件人 C 找投递记录。路由会话号 `sid` 可随断线重建，原消息和单项编号会继续使用。[入队](../core/transfer/TransferService.cpp#L1022) · [路由会话结构](../core/services/Router.h)
 
 1. **A 入队。** `Engine::command("sendDraft")` 整理接收名单与附件路径，调用 `TransferService::enqueue()`。同一事务写入一条消息、正文或附件对应的各个单项，以及每个单项发给每位收件人的投递行。正文按 UTF-8 计，最多 64 KiB。每条消息最多 64 个附件、256 位收件人。附件登记原绝对路径、大小和修改时间，`prepareSource()` 在后台计算 SHA-256。源文件在投递期间仍要保持可读。[命令入口](../app/Engine.cpp) · [入队与源文件准备](../core/transfer/TransferService.cpp#L1022)
-2. **A 建路。** `TransferService::State::schedule()` 为已准备好的单项发出 `OFFER`。`Router::sendFrame()` 调用 `Routes::select()`，签署包含 `sid`、范围、整条路径、单项编号、类别、总长和有效期的 `OPEN`。每一跳核对来源签名、上一跳、路径位置及本机权限。B 还要允许原始发件人 A 向最终收件人 C 转发。A 和 C 互相持有可信终端证书，沿 A—B—C 建立内层 TLS。B 只传递 `BYTES` 密文。路径只有两台且不限速时，`DIRECT` 复用已有的直邻 TLS。限速直连也走内层 TLS。[建路](../core/services/Router.cpp#L197) · [接入检查](../core/services/Router.cpp#L300) · [加密与解密](../core/network/tlstunnel.cpp#L139)
-3. **C 决定接收。** `Router::deliver()` 将 A 的 UUID 传给 `TransferService::receive()`。`State::offer()` 以来源和单项编号查重，核对原消息、类别、大小、摘要。正文和已设置自动接收的来源可直接进入 `admit()`。其他附件回复 `WAIT`，待 `decide()` 处理。接单时检查暂存配额和所选卷的可用空间，在本机分配的目录创建 `.incoming-part`，回复 `RESUME` 及已经持久化的偏移。[业务帧交接](../core/services/Router.cpp#L547) · [收件邀请与空间检查](../core/transfer/TransferService.cpp#L1357)
+2. **A 建路。** `TransferService::State::schedule()` 为已准备好的单项发出 `OFFER`。`Router::sendFrame()` 调用 `Routes::select()`，签署包含 `sid`、范围、整条路径、单项编号、类别、总长和有效期的 `OPEN`。每一跳核对来源签名、上一跳、路径位置及本机权限。B 还要允许原始发件人 A 向最终收件人 C 转发。A 和 C 互相持有可信终端证书，沿 A—B—C 建立内层 TLS。B 只传递 `BYTES` 密文。路径只有两台且不限速时，`DIRECT` 复用已有的直邻 TLS。限速直连也走内层 TLS。两个 1.2.8 端点直连时，签名声明包含接收时钟编号，截止值按该连接的单调时间计算。旧端和多跳路径使用 UTC。[传输计时](linux-hpc.md#时钟偏差与等待连接) · [建路](../core/services/Router.cpp#L195) · [接入检查](../core/services/Router.cpp#L303) · [加密与解密](../core/network/tlstunnel.cpp#L139)
+3. **C 决定接收。** `Router::deliver()` 将 A 的 UUID 传给 `TransferService::receive()`。`State::offer()` 以来源和单项编号查重，核对原消息、类别、大小、摘要。正文和已设置自动接收的来源可直接进入 `admit()`。其他附件回复 `WAIT`，待 `decide()` 处理。接单时检查暂存配额和所选卷的可用空间，在本机分配的目录创建 `.incoming-part`，回复 `RESUME` 及已经持久化的偏移。[业务帧交接](../core/services/Router.cpp#L556) · [收件邀请与空间检查](../core/transfer/TransferService.cpp#L1357)
 4. **A 发块，C 确认断点。** `sendWindow()` 从已确认位置继续，单个 `DATA` 至多 256 KiB。C 只追加紧接已确认前缀和内存尾部的数据。`checkpoint()` 先写暂存文件并刷盘，再将 `items.prefix` 提交 SQLite，最后发送 `RESUME(at)`。满批、窗口边界和文件末尾可触发提交，小批数据另有 80 ms 定时器。[发送窗口](../core/transfer/TransferService.cpp#L1231) · [确认次序](../core/transfer/TransferService.cpp#L1743)
 5. **C 提交，A 记送达。** A 收到等于总长的前缀后发 `FINISH`。C 的 `finish()` 后台复算整份 SHA-256 并核对内容，`publish()` 提交最终文件与收件状态，然后回 `RECEIPT`。A 按自身来源、单项、收件人定位投递并核对回执摘要，才写入 `delivered`。如果回执丢失，C 收到同一 `OFFER` 或 `FINISH` 可重放原回执。群发中另一位收件人的进度独立保留。[终验与发布](../core/transfer/TransferService.cpp#L1592) · [回执处理](../core/transfer/TransferService.cpp#L1795)
 
@@ -245,13 +245,13 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 
 首次启动由 `Identity::open()` 生成 P-256 密钥与自签 X.509 证书，设备 UUID 写在证书主体的 CN。后续启动核验原证书、有效期、自签名与私钥匹配关系。恢复旧资料时，除了身份文件，还需要原 Windows 用户的 DPAPI 凭据，或创建 Linux 身份时使用的密钥环或口令。[证书核验](../core/network/identity.cpp#L209) · [Windows 密钥保护](../platform/windows/keyprotection.cpp) · [Linux 密钥保护](../platform/linux/keyprotection.cpp)
 
-主范围的配置、邻居和收发数据库在资料根目录，其他范围位于 `scopes/<范围名的 SHA-256>/`。所有范围共用根目录的设备身份，各自持有 `engine.lock`。同一 UUID 可以在两个范围拥有不同的白名单和邻居。身份卡、HELLO、拓扑快照与路由 OPEN 都会核对范围。[范围目录与锁](../app/Engine.cpp#L232) · [直邻授权](../core/network/transport.cpp#L564)
+主范围的配置、邻居和收发数据库在资料根目录，其他范围位于 `scopes/<范围名的 SHA-256>/`。所有范围共用根目录的设备身份，各自持有 `engine.lock`。同一 UUID 可以在两个范围拥有不同的白名单和邻居。身份卡、HELLO、拓扑快照与路由 OPEN 都会核对范围。[范围目录与锁](../app/Engine.cpp#L232) · [直邻授权](../core/network/transport.cpp#L569)
 
-- **人工交换身份卡。** `Transport::inspectCard()` 用随卡证书重新计算 UUID 和指纹，`importCard()` 固定公钥。`direct=false` 仅建立终端信任，可用于经过中继收发。`removeChannel()` 关闭直连并删除地址、方向证据和通道策略，保留终端证书与历史。封禁和白名单另外决定该身份能否参与当前范围。[身份卡导入](../core/network/transport.cpp#L1580) · [删除与封禁](../core/network/transport.cpp#L1770)
-- **一次性邀请。** `createInvite()` 建立五分钟有效的内存令牌，`requestPair()` 按邀请中的 UUID 和公钥指纹连接。接收端按本范围的审批策略决定是否批准。`manual` 模式要求手工换卡，已生成的邀请也会失效。[邀请与审批策略](../core/network/transport.cpp#L1439)
-- **按地址配对。** `pairAddress()` 对用户指定的 IP 和端口建立专用于配对的 TLS 会话。A 发送身份卡，B 批准后回 `wait` 并结束初次连接。只有当 A 的公告 IP 与本次入站 TCP 的源 IP 一致，B 才向 A 声明的端口尝试回拨。A 的等待窗口为 3.5 秒。反向握手成功即可完成交换，否则 A 用同一事务重新连接 B。后续会话检查范围、事务号及首次会话绑定的 UUID 和公钥。B 只将经回拨验证的新增端点加入后续拨号列表。首次配对时若无法验证 A 的监听地址，B 可先保存仅连入通道，之后在原通道上补填 A 的 IP 和端口。默认 `prompt` 逐次询问，`auto` 仍受白名单与封禁约束。[配对状态机](../core/network/transport.cpp#L742)
+- **人工交换身份卡。** `Transport::inspectCard()` 用随卡证书重新计算 UUID 和指纹，`importCard()` 固定公钥。`direct=false` 仅建立终端信任，可用于经过中继收发。`removeChannel()` 关闭直连并删除地址、方向证据和通道策略，保留终端证书与历史。封禁和白名单另外决定该身份能否参与当前范围。[身份卡导入](../core/network/transport.cpp#L1600) · [删除与封禁](../core/network/transport.cpp#L1790)
+- **一次性邀请。** `createInvite()` 建立五分钟有效的内存令牌，`requestPair()` 按邀请中的 UUID 和公钥指纹连接。接收端按本范围的审批策略决定是否批准。`manual` 模式要求手工换卡，已生成的邀请也会失效。[邀请与审批策略](../core/network/transport.cpp#L1459)
+- **按地址配对。** `pairAddress()` 对用户指定的 IP 和端口建立专用于配对的 TLS 会话。A 发送身份卡，B 批准后回 `wait` 并结束初次连接。只有当 A 的公告 IP 与本次入站 TCP 的源 IP 一致，B 才向 A 声明的端口尝试回拨。A 的等待窗口为 3.5 秒。反向握手成功即可完成交换，否则 A 用同一事务重新连接 B。后续会话检查范围、事务号及首次会话绑定的 UUID 和公钥。B 只将经回拨验证的新增端点加入后续拨号列表。首次配对时若无法验证 A 的监听地址，B 可先保存仅连入通道，之后在原通道上补填 A 的 IP 和端口。默认 `prompt` 逐次询问，`auto` 仍受白名单与封禁约束。[配对状态机](../core/network/transport.cpp#L754)
 
-正常信道由 `setup()` 绑定 TLS 1.3 握手与错误回调，`authenticate()` 核验证书，`greet()` 检查 HELLO 中的范围、版本、设备身份和拨号随机数。重复连接按发起者 UUID 和随机数排序，双方保留同一条业务信道。`hold()` 与 `release()` 分别按探测轮次或传输流号占用、释放信道。按需信道在两端均无占用、队列已清空且空闲超过 12 秒后可以关闭。[握手与仲裁](../core/network/transport.cpp#L381) · [连接定时器](../core/network/transport.cpp#L1235)
+正常信道由 `setup()` 绑定 TLS 1.3 握手与错误回调，`authenticate()` 核验证书，`greet()` 检查 HELLO 中的范围、版本、设备身份和拨号随机数。重复连接按发起者 UUID 和随机数排序，双方保留同一条业务信道。`hold()` 与 `release()` 分别按探测轮次或传输流号占用、释放信道。按需信道在两端均无占用、队列已清空且空闲超过 12 秒后可以关闭。[握手与仲裁](../core/network/transport.cpp#L384) · [连接定时器](../core/network/transport.cpp#L1255)
 
 非直连终端可以沿已认证的邻居交换身份卡。界面和无头控制共用 `requestIndirectTrust({id})`，参数为目标设备 UUID。答复用 `answerIndirectTrust({id,allow})`，其中 `id` 必须取自 `state.indirectTrustRequests[].requestId`。设备 UUID 在同条的 `peerId`。每个非直连成员的 `devices[].indirectTrust.code` 表示最近的交换状态。`trusted` 指本机已固定对端公钥，`mutual` 表示双方已确认。投递记录的 `needsIdentityTrust` 控制该收件人详情中的操作入口。自动策略通过 `saveLocal` 分别写入布尔值 `allowIndirectTrust` 与 `trustAllIndirect`。旧资料缺少字段时按关闭处理，已固定的证书继续使用。
 
@@ -261,7 +261,7 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 
 ### 一台设备的多条通道
 
-`state.channels` 的每条记录代表一台邻居设备。设备 UUID 标识身份，`paths[].channelId` 标识设备下的某条通道，`selected` 标出当前选择。每台设备最多保存 32 条通道。[设备卡片](../ui/qml/DeviceChannels.qml) 通过 `addChannelPath`、`saveChannelPath`、`selectChannelPath` 和 `removeChannelPath` 管理通道。编辑未选中的通道不会重建当前业务连接。[引擎入口](../app/Engine.cpp#L506) · [保存与重连](../core/network/transport.cpp#L1642)
+`state.channels` 的每条记录代表一台邻居设备。设备 UUID 标识身份，`paths[].channelId` 标识设备下的某条通道，`selected` 标出当前选择。每台设备最多保存 32 条通道。[设备卡片](../ui/qml/DeviceChannels.qml) 通过 `addChannelPath`、`saveChannelPath`、`selectChannelPath` 和 `removeChannelPath` 管理通道。编辑未选中的通道不会重建当前业务连接。[引擎入口](../app/Engine.cpp#L506) · [保存与重连](../core/network/transport.cpp#L1662)
 
 #### 仅接受对方连入
 
@@ -282,7 +282,7 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 | 首次补填地址 | 旧记录没有 `savedEndpoint` 时，在同一次保存中传 `incomingOnly=false`、`remoteHost` 和 `remotePort`。新地址使用有效 IP，端口范围是 1–65535。两项拨号默认开启，可在 `policy` 中分别调整。 |
 | 仅改名称、速率等字段 | 省略 `incomingOnly`，保留当前模式。拨号方向不改变 `allowSend`、`allowReceive`、限额或附件审批。 |
 
-[通道更新](../core/network/ChannelPaths.cpp#L149) 以 `remotePort=0` 表示仅连入。[路径匹配](../core/network/transport.cpp#L970) 对入站连接检查本机 IP 和既有身份规则。同一设备的两条仅连入通道不能使用相同的 `localHost`。当前通道切换为仅连入时，符合新规则的已认证入站连接可以保留，原来的出拨会话及拨号尝试会关闭。尚未手动配置的单条配对占位通道可在导入有效端点时补全。用户已明确配置的仅连入通道会保留。[导入端点](../core/network/ChannelPaths.cpp#L113)
+[通道更新](../core/network/ChannelPaths.cpp#L149) 以 `remotePort=0` 表示仅连入。[路径匹配](../core/network/transport.cpp#L990) 对入站连接检查本机 IP 和既有身份规则。同一设备的两条仅连入通道不能使用相同的 `localHost`。当前通道切换为仅连入时，符合新规则的已认证入站连接可以保留，原来的出拨会话及拨号尝试会关闭。尚未手动配置的单条配对占位通道可在导入有效端点时补全。用户已明确配置的仅连入通道会保留。[导入端点](../core/network/ChannelPaths.cpp#L113)
 
 **升级兼容。** 打开 `peers.json` 时，[旧通道迁移](../core/network/ChannelPaths.cpp#L78) 会把无远端端口的通道归为仅连入，统一两项拨号设置。若旧策略明确设了 `acceptDial=false`，迁移还会置 `paused=true`，防止升级后自动接受入站连接。用户确认允许连接后，需在该通道的设置中关闭“暂停此通道”。此次升级沿用原传输数据库和配对身份。
 
@@ -298,17 +298,17 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 }
 ```
 
-对同一邻居，即使两条通道的本机地址、源端口和对方端点完全相同，也可分别配置直连和系统代理。若修改后与其他通道重复，保存失败，开关回到原值。仅连入通道禁用开关，保留原值供切回拨出时使用。[端点判重](../core/network/transport.cpp#L266) · [开关提交](../ui/qml/ChannelEditor.qml#L339)
+对同一邻居，即使两条通道的本机地址、源端口和对方端点完全相同，也可分别配置直连和系统代理。若修改后与其他通道重复，保存失败，开关回到原值。仅连入通道禁用开关，保留原值供切回拨出时使用。[端点判重](../core/network/transport.cpp#L269) · [开关提交](../ui/qml/ChannelEditor.qml#L339)
 
-**拨号流程。** 邀请配对、按地址配对和入站监听都走直连。[openPath()](../core/network/transport.cpp#L991) 为普通通道建立出站连接时读取该通道的开关。检测连接、拓扑探测和测速如需另行拨号，也走这个入口。
+**拨号流程。** 邀请配对、按地址配对和入站监听都走直连。[openPath()](../core/network/transport.cpp#L1011) 为普通通道建立出站连接时读取该通道的开关。检测连接、拓扑探测和测速如需另行拨号，也走这个入口。
 
 1. 关闭时直接使用 `NoProxy`。程序启动时，[initializeDirectSockets()](../core/network/transport.cpp#L35) 一次性把 Qt 应用默认代理设为 `NoProxy`，保证先绑定地址的 TCP 套接字也走直连。各通道切换时不会改动进程的默认值或操作系统设置。
 2. 开启时，`QtConcurrent::run` 用目标主机和端口发起 TCP 代理查询。[Transport::ProxyLookup](../core/network/transport.h#L17) 默认调用 `QNetworkProxyFactory::systemProxyForQuery()`。引擎收到结果后重新核对通道、端点和授权，丢弃已失效的查询。采用系统返回的第一项，允许 `NoProxy`、HTTP CONNECT 或 SOCKS5。系统绕过规则可能指定直连。首项不受支持、缺少有效的代理地址或连接失败时，本次拨号报错，不再尝试列表末尾的直连。
-3. [connectPath()](../core/network/transport.cpp#L1040) 为当前套接字应用选择结果。直连允许指定本机 IP 和源端口。实际使用 HTTP 或 SOCKS5 时，要求 `localHost` 为空、`localPort=0`。两种方式都要通过对端 TLS 身份和网络范围核验。
+3. [connectPath()](../core/network/transport.cpp#L1060) 为当前套接字应用选择结果。直连允许指定本机 IP 和源端口。实际使用 HTTP 或 SOCKS5 时，要求 `localHost` 为空、`localPort=0`。两种方式都要通过对端 TLS 身份和网络范围核验。
 
 **为何在启动时设置 Qt 的默认代理。** 在 Qt 6.11.2 中，[QSslSocketPrivate::bind()](https://github.com/qt/qtbase/blob/v6.11.2/src/network/ssl/qsslsocket.cpp#L2433-L2456) 直接绑定内部 `QTcpSocket`。[connectToHost()](https://github.com/qt/qtbase/blob/v6.11.2/src/network/ssl/qsslsocket.cpp#L1856-L1881) 稍后才把外层的代理设置传给它。旧版若先指定本机 IP 或源端口，内部套接字可能选中 [HTTP 代理引擎](https://github.com/qt/qtbase/blob/v6.11.2/src/network/socket/qhttpsocketengine.cpp#L153-L158)，在发起 TLS 握手前报 `Unsupported socket operation`。
 
-**切换与快照。** 只改代理设置时，程序保留已认证的入站连接。空闲的出站连接会关闭，正在传输或测速的出站连接在任务释放后关闭。下次拨号按建连策略使用新设置。切换开关会清除该拨出通道的旧测速结果。[空闲判断](../core/network/transport.cpp#L292) · [通道快照](../core/network/transport.cpp#L1904) · [连接方式显示](../ui/qml/ChannelSpeedLabel.qml#L16)
+**切换与快照。** 只改代理设置时，程序保留已认证的入站连接。空闲的出站连接会关闭，正在传输或测速的出站连接在任务释放后关闭。下次拨号按建连策略使用新设置。切换开关会清除该拨出通道的旧测速结果。[空闲判断](../core/network/transport.cpp#L295) · [通道快照](../core/network/transport.cpp#L1924) · [连接方式显示](../ui/qml/ChannelSpeedLabel.qml#L16)
 
 | `state.channels[].paths[]` 字段 | 读取方式 |
 | --- | --- |
@@ -319,9 +319,9 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 
 #### 连接检测与测速
 
-- **检测连接。** [testConnection()](../core/network/transport.cpp#L1966) 通过当前选中的通道主动拨号。选中仅连入通道时，设备菜单会禁用此操作。拓扑探测可以复用已有连接，不能通过仅连入通道主动拨回。
-- **测试此通道。** `testChannelSpeed` 接受 `id` 和 `channelId`。界面读取 `paths[].canMeasure`。仅连入通道须有与该通道编号匹配的已认证入站连接。其他通道在线也不能代替这条连接。测试复用现有连接，无需对方提供监听端口。对端未声明带宽测速能力时，仍会提示版本不支持。[测速条件](../core/network/transport.cpp#L259)
-- **测试通道。** 设备卡片调用 `testAllChannelSpeeds` 并传 `id`，按顺序测试这台设备的可用通道。未连接的仅连入通道保留历史成绩，跳过本轮测速。自动选择只考虑本轮参与且仍有测速路径的成功项，同速优先无限制通道。全部失败时保留原选择，用户在测试期间手动改选也会保留。[测速入口](../core/network/transport.cpp#L1735) · [逐条测试与自动选择](../core/network/transport.cpp#L1160)
+- **检测连接。** [testConnection()](../core/network/transport.cpp#L1998) 通过当前选中的通道主动拨号。选中仅连入通道时，设备菜单会禁用此操作。拓扑探测可以复用已有连接，不能通过仅连入通道主动拨回。
+- **测试此通道。** `testChannelSpeed` 接受 `id` 和 `channelId`。界面读取 `paths[].canMeasure`。仅连入通道须有与该通道编号匹配的已认证入站连接。其他通道在线也不能代替这条连接。测试复用现有连接，无需对方提供监听端口。对端未声明带宽测速能力时，仍会提示版本不支持。[测速条件](../core/network/transport.cpp#L262)
+- **测试通道。** 设备卡片调用 `testAllChannelSpeeds` 并传 `id`，按顺序测试这台设备的可用通道。未连接的仅连入通道保留历史成绩，跳过本轮测速。自动选择只考虑本轮参与且仍有测速路径的成功项，同速优先无限制通道。全部失败时保留原选择，用户在测试期间手动改选也会保留。[测速入口](../core/network/transport.cpp#L1755) · [逐条测试与自动选择](../core/network/transport.cpp#L1180)
 
 测速使用实际网络数据，从 4 KiB 样本开始，单通道最多发 4 MiB 测试载荷，以收到应用层确认的字节计算速率。普通通道可复用现有出拨连接，或另建使用 TLS ALPN `linkdesk-bandwidth/1` 和 `Bandwidth` 帧的测速连接。收件端始终核对身份、网络范围、白名单和封禁。业务传输采用选中通道的限速和权限。
 
@@ -331,7 +331,7 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 
 ### 帧、拓扑和选路
 
-线上帧头为 10 字节，依次是大端的 32 位长度、8 位类别、8 位保留标志和大端的 32 位流号。长度从类别字段算起，保留标志必须为零。控制帧使用流 0，当前实现让连接发起方发业务流 1、接入方发业务流 2。载荷是单个定长 CBOR 映射。控制上限 256 KiB，业务上限多 1 KiB 供元数据使用。`wire::next()` 分别返回 `NeedBytes`、`Complete` 或 `Invalid`，由 `Transport::State::read()` 负责保留未收齐的数据、继续解下一帧或结束坏连接。扩展字段时，要同时考虑外层帧和端到端明文都使用的 `decodeMap()` 限制。[帧结构](../core/protocol/wire.h) · [实际解码](../core/protocol/wire.cpp) · [套接字读取](../core/network/transport.cpp#L921)
+线上帧头为 10 字节，依次是大端的 32 位长度、8 位类别、8 位保留标志和大端的 32 位流号。长度从类别字段算起，保留标志必须为零。控制帧使用流 0，当前实现让连接发起方发业务流 1、接入方发业务流 2。载荷是单个定长 CBOR 映射。控制上限 256 KiB，业务上限多 1 KiB 供元数据使用。`wire::next()` 分别返回 `NeedBytes`、`Complete` 或 `Invalid`，由 `Transport::State::read()` 负责保留未收齐的数据、继续解下一帧或结束坏连接。扩展字段时，要同时考虑外层帧和端到端明文都使用的 `decodeMap()` 限制。[帧结构](../core/protocol/wire.h) · [实际解码](../core/protocol/wire.cpp) · [套接字读取](../core/network/transport.cpp#L933)
 
 `Topology::snapshot()` 签署本范围的设备名称、平台、邻边、方向证据和转发授权。当这些内容改变，来源版本递增。`DELTA` 传播已知来源的更新。`probe()` 发起完整轮次，只从已配置的邻居向外扩展。首次收到 `EXPLORE` 的节点记下父节点，交叉边回复 `SEEN`，子树以 `REPORT` 回报成员。根节点对签名快照清单求摘要后分发 `MAP`。节点验签并检查沿双向指纹声明可到达所有成员，保存清单后签署 `APPLIED`。根节点收齐逐台签名，再经 `RELEASE`、`RELEASED` 释放本轮占用。设备进入拓扑图后，本机可查看其邻边。与它收发内容还需导入该终端的身份卡或完成配对。[来源快照](../core/topology/Topology.cpp#L138) · [探测与应用](../core/topology/Topology.cpp#L277) · [根与子节点收尾](../core/topology/Topology.cpp#L456)
 
@@ -341,13 +341,13 @@ Android 共享存储通过 FUSE 处理部分文件操作。以 Android 开源项
 
 ### 持久化与中断恢复
 
-1.2.7 沿用 1.2.3 的数据库结构。首次打开 1.2.2 或更早版本的资料时，`State::setup()` 在事务中将传输数据库升级到结构版本 3，增加本地文件状态、文件名、文件标识、提交目标和 `inbox_files` 视图。升级前先退出 LinkDesk，备份整份资料及另存的收件目录。回退旧版应恢复对应的旧备份。升级过程保留旧版收件的原路径。
+1.2.8 沿用 1.2.3 的数据库结构。首次打开 1.2.2 或更早版本的资料时，`State::setup()` 在事务中将传输数据库升级到结构版本 3，增加本地文件状态、文件名、文件标识、提交目标和 `inbox_files` 视图。升级前先退出 LinkDesk，备份整份资料及另存的收件目录。回退旧版应恢复对应的旧备份。升级过程保留旧版收件的原路径。
 
 强制删除以 `(sender, id)` 标识本范围的一条消息。发件方删除时立即隐藏本机消息，停止尚未完成的投递，并在重新联通后同步取消。收件方强删时清理未完成的暂存并将取消通知原发件方。去重与取消标记跨重启保留，迟到的 OFFER 或回执不会重新显示消息。文件在对端已经交付时保留，普通取消仍可在收件详情重试，对端强删后需另发一条新消息。两端均使用 1.1.0 或更高版本时，收件方通过 STOP_MESSAGE / STOP_ACK 主动结束发送方暂停的任务。1.0.10 发送端再次发送 OFFER 时才会收到拒收。
 
 | 文件或表 | 所有者与恢复规则 |
 | --- | --- |
-| `settings.json`、`peers.json`、`topology.cbor` | 分别由 Engine、Transport 和 Topology 通过 `QSaveFile` 提交。邻居记录保存公钥、地址、策略和方向证据。重启保留历次拓扑快照，在线集合通过新的连接与探测重建。[范围配置](../app/Engine.cpp) · [邻居记录](../core/network/transport.cpp#L228) · [拓扑装载](../core/topology/Topology.cpp#L96) |
+| `settings.json`、`peers.json`、`topology.cbor` | 分别由 Engine、Transport 和 Topology 通过 `QSaveFile` 提交。邻居记录保存公钥、地址、策略和方向证据。重启保留历次拓扑快照，在线集合通过新的连接与探测重建。[范围配置](../app/Engine.cpp) · [邻居记录](../core/network/transport.cpp#L231) · [拓扑装载](../core/topology/Topology.cpp#L96) |
 | `transfer.sqlite` | `State::setup()` 使用 WAL、`synchronous=FULL`、外键和结构版本 3。数据库中的身份必须与当前设备一致。`messages` 的唯一键是 `(origin,msg)`，`items` 主键是 `(origin,item)`，`deliveries` 主键是 `(origin,item,recipient)`。备份运行中的 WAL 数据库要使用一致性备份方式，单独复制主库可能漏掉已提交事务。[建表与启动恢复](../core/transfer/TransferService.cpp#L672) |
 | 附件与正文暂存 | 接收端用 `收件根目录/<UUID>/.incoming-part` 暂存附件。终验通过后，`moveToInbox()` 将候选名写入 `items.target`，再将文件保存到收件根目录，遇到重名则在最后一个扩展名前依次加 `(1)`、`(2)`。Windows 使用 `MoveFileExW`。Linux 和 Android 优先用 `renameat2(RENAME_NOREPLACE)` 拒绝覆盖，不支持时走[独占创建与复制](#外部目录保存与重试)。正文暂存在资料目录的 `TextParts/`，提交后进入 SQLite。[平台文件提交](../core/transfer/TransferService.cpp#L295) · [收件命名](../core/transfer/TransferService.cpp#L879) · [最终发布](../core/transfer/TransferService.cpp#L1667) |
 | 历史与收件清理 | `clearHistory` 将可清除的消息记到 `hidden_messages`，保留重试和去重所需的身份、摘要和回执。删除已收文件前，按 `inbox_roots` 核验当前或旧版路径，并检查文件标识和摘要，避免删除被替换或修改的文件。启动时继续处理因中断停在 `removing` 的记录。[清理实现](../core/transfer/TransferService.cpp#L2229) |
@@ -425,9 +425,9 @@ LINKDESK_PASSPHRASE_FILE="$lab/passphrase" gdb --args ./build-debug/linkdesk \
 
 | 现象 | 先检查什么 | 最接近的回归用例 |
 | --- | --- | --- |
-| 某一方向显示“远程主机关闭了这个连接” | 对照两端 `state.local.listenStatus`、身份卡的公告 IP/端口，以及 `state.channels` 中双方的 `outEvidence`、`inEvidence` 和离线 `status`。TCP 接通后还要通过对端身份、白名单和范围核验。有对端拨号地址的通道可用 `testConnection` 记录该方向的证据。 | [NetworkTest](../tests/NetworkTest.cpp) · [握手与显式检测](../core/network/transport.cpp#L452) |
+| 某一方向显示“远程主机关闭了这个连接” | 对照两端 `state.local.listenStatus`、身份卡的公告 IP/端口，以及 `state.channels` 中双方的 `outEvidence`、`inEvidence` 和离线 `status`。TCP 接通后还要通过对端身份、白名单和范围核验。有对端拨号地址的通道可用 `testConnection` 记录该方向的证据。 | [NetworkTest](../tests/NetworkTest.cpp) · [握手与显式检测](../core/network/transport.cpp#L457) |
 | 已开启系统代理，却显示直连或拨号失败 | 先看 `connectionMode` 和 `pendingReconnect`，再核对系统对该目标的绕过规则。若系统指定代理，本机 IP 需留空，本机端口填 0。核对代理地址、认证和目标端口的隧道权限。 | [按通道使用系统代理](#按通道使用系统代理) |
-| 代理测速成功，收件端却提示入站端点不匹配 | 代理可能改变收件端看到的来源 IP。专用测速和显式连接检测不执行普通入站连接的端点匹配。检查收件端选中的通道及来源地址，若该设备只需接入，可改为“仅接受对方连入”。 | [入站握手](../core/network/transport.cpp#L564) · [端点匹配](../core/network/transport.cpp#L970) |
+| 代理测速成功，收件端却提示入站端点不匹配 | 代理可能改变收件端看到的来源 IP。专用测速和显式连接检测不执行普通入站连接的端点匹配。检查收件端选中的通道及来源地址，若该设备只需接入，可改为“仅接受对方连入”。 | [入站握手](../core/network/transport.cpp#L569) · [端点匹配](../core/network/transport.cpp#L990) |
 | 已配对但无法主动拨号或测速 | 核对 `selected`、`incomingOnly`、`policy.paused`、`online` 和 `canMeasure`。若仅连入通道没有匹配的连接，请先让对方连入。若要改为本机拨出，请关闭开关并恢复或填写对方的监听地址。 | [按地址配对后切换方向](../tests/NetworkTest.cpp#L340) · [在线入站测速](../tests/ChannelPathsTest.cpp#L173) |
 | 图中有收件人，发送却等待通道 | 看目标的逐台回执和路径原因。先核对已导入的终端公钥，再将 `directOnly/required/preferred`、每一跳收发规则和中继授权逐项代入 `Routes::select()`。 | [偏好与限额](../tests/RouteTest.cpp) · [多进程中继](../tests/windows_routes.py) |
 | 探测已显示成员，但确认数未满 | 跟同一个 `round` 查看 `REPORT`、`MAP` 和各成员 `APPLIED` 的摘要与签名。该轮还有占用时，关注最后未回复的子树及 `RELEASED`。 | [扣留确认与释放的测试](../tests/TopologyTest.cpp#L120) |
@@ -485,7 +485,7 @@ C++ 接口在头文件交代输入、返回值和所有权，QML 的布局段说
 Windows 打包后可运行下列命令。基准和安装验收使用 Python 3.11 或以上。多进程脚本为节点创建独立资料并通过真实套接字收发。[windows_gui.ps1](../tests/windows_gui.ps1) 要求 PowerShell 7、可交互的 Windows 桌面和原生文件选择器。它用 UI Automation 驱动窗口，启动另一个无头节点充当收发对端。哈希、消息编号、实际路径和最终回执比单看“已连接”更容易定位回归。
 
 ```powershell
-$app = (Resolve-Path 'dist/windows/LinkDesk-1.2.7/LinkDesk.exe').Path
+$app = (Resolve-Path 'dist/windows/LinkDesk-1.2.8/LinkDesk.exe').Path
 python tests/windows_e2e.py $app --report build-win/e2e.json
 python tests/windows_demand.py $app --report build-win/demand.json
 python tests/windows_routes.py $app --report build-win/routes.json
@@ -495,13 +495,13 @@ pwsh -File tests/windows_gui.ps1 -Executable $app
 
 [windows_e2e.py](../tests/windows_e2e.py) 验证真实 TLS 直连、文件收发与逐端回执、断点恢复、中继及备用路径。[windows_demand.py](../tests/windows_demand.py) 专测按需拨号，[windows_routes.py](../tests/windows_routes.py) 组合设置转发授权、方向、大小限制和路径偏好。Linux 可单独运行 `python3 tests/linux_server.py ./build-linux/linkdesk`，脚本会生成权限受限的临时凭据、套接字与资料，强制终止并重启自己的测试进程。实际 systemd 用户服务的凭据交付、就绪通知和重启策略另见 [无头服务器指南](linux-server.md)。
 
-跨系统验收在可从 WSL 调用 Windows EXE 的环境中执行。以下示例从 Windows 磁盘的 WSL 挂载目录复测两个 1.2.7 发布包。`eth0` 应换成 Windows 可拨入的 WSL 网卡，`--windows-work` 需指向现存、Windows 可写且 `wslpath` 可转换的目录。
+跨系统验收在可从 WSL 调用 Windows EXE 的环境中执行。以下示例从 Windows 磁盘的 WSL 挂载目录复测两个 1.2.8 发布包。`eth0` 应换成 Windows 可拨入的 WSL 网卡，`--windows-work` 需指向现存、Windows 可写且 `wslpath` 可转换的目录。
 
 ```bash
 mkdir -p build-interop
 python3 tests/wsl_windows_interop.py \
-  dist/linux/LinkDesk-1.2.7-linux-x86_64.AppImage \
-  dist/windows/LinkDesk-1.2.7/LinkDesk.exe --expect-version 1.2.7 \
+  dist/linux/LinkDesk-1.2.8-linux-x86_64.AppImage \
+  dist/windows/LinkDesk-1.2.8/LinkDesk.exe --expect-version 1.2.8 \
   --linux-address "$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" \
   --windows-work "$PWD/build-interop"
 ```
@@ -518,7 +518,7 @@ python3 tests/wsl_windows_interop.py \
 
 可编辑端点与普通下拉框共享圆角弹层和列表行。选中项、普通项及删除图标跟随窗口色板。会话复制命令返回成功后，页面按发送者、消息和附件编号保存两秒反馈，即使气泡因进度快照而重建，勾号仍属于原来的按钮。[列表行](../ui/qml/FluentChoiceRow.qml) · [复制反馈](../ui/qml/CopyFeedback.qml)
 
-`removeChannelPath` 删除所选通道，`removeChannel` 删除本机与该设备之间的全部直连。两项操作都保留配对身份和其他可用路径。设备操作菜单中的 `removeDevice` 还撤销当前范围的配对、自动接收和关联授权，停止该设备未完成的收发，保留历史和已收文件。若 A 删除 C 后仍能经 B 探测到 C，A 的网络图继续显示 C 与 B—C 边。`devices[].forgotten` 使该设备退出可选收件人和自动信任流程，路由也排除该节点。要重新收发，需要在“设备与通道”重新配对。[探测成员](../core/topology/Topology.cpp#L622) · [选路过滤](../core/services/Router.cpp#L48)
+`removeChannelPath` 删除所选通道，`removeChannel` 删除本机与该设备之间的全部直连。两项操作都保留配对身份和其他可用路径。设备操作菜单中的 `removeDevice` 还撤销当前范围的配对、自动接收和关联授权，停止该设备未完成的收发，保留历史和已收文件。若 A 删除 C 后仍能经 B 探测到 C，A 的网络图继续显示 C 与 B—C 边。`devices[].forgotten` 使该设备退出可选收件人和自动信任流程，路由也排除该节点。要重新收发，需要在“设备与通道”重新配对。[探测成员](../core/topology/Topology.cpp#L622) · [选路过滤](../core/services/Router.cpp#L46)
 
 测试时先建立三角形，删除一端的配对后核对在线设备数、签名邻边与收件人列表，再断开剩余路径并完成新一轮探测，确认节点退出在线图。另测重启、重新配对、群发中的其他收件人，以及 Android 持久草稿不再选中已删除设备。[引擎回归](../tests/EngineTest.cpp#L385) · [多进程信任回归](../tests/indirect_trust.py)
 
@@ -526,7 +526,7 @@ python3 tests/wsl_windows_interop.py \
 
 发布版本写在 `CMakeLists.txt`。Windows 安装包沿用 CMake 的版本，并与已构建 EXE 的 ProductVersion 核对。Arch 同步 `packaging/arch/PKGBUILD` 的 `pkgver`，打包配方会与 CMake 缓存核对。AppImage 从 CMake 缓存取版本。`build*/` 和 `dist/` 被 Git 忽略，项目中的报告和哈希清单分别记录各次交付物。
 
-Android 包沿用同一项目版本，每种架构分别签名并校验 APK。覆盖安装使用同一发行证书，可保留配对身份、草稿和收发记录。[Android 构建命令](#android-手机和平板) · [版本与验收记录](release-1.2.7.md)
+Android 包沿用同一项目版本，每种架构分别签名并校验 APK。覆盖安装使用同一发行证书，可保留配对身份、草稿和收发记录。[Android 构建命令](#android-手机和平板) · [版本与验收记录](release-1.2.8.md)
 
 ### 打包文件分工
 
@@ -544,8 +544,8 @@ Windows 1.1.1 开始使用 Inno Setup 生成离线安装包，数据目录位于
 
 ```powershell
 pwsh -File scripts/package.ps1 -BuildDir build-win
-$setup = (Resolve-Path 'dist/windows/LinkDesk-1.2.7-windows-x64-setup.exe').Path
-$app = (Resolve-Path 'dist/windows/LinkDesk-1.2.7/LinkDesk.exe').Path
+$setup = (Resolve-Path 'dist/windows/LinkDesk-1.2.8-windows-x64-setup.exe').Path
+$app = (Resolve-Path 'dist/windows/LinkDesk-1.2.8/LinkDesk.exe').Path
 Get-FileHash -Algorithm SHA256 -LiteralPath $setup, $app
 ```
 
@@ -560,14 +560,14 @@ $old = (Resolve-Path 'dist/windows/LinkDesk-1.1.0-windows-x64-setup.exe').Path
 python packaging/windows_upgrade_test.py $old $setup $app --report build-win/windows-upgrade.json
 ```
 
-### Linux AppImage 与 Arch 包
+### Linux AppImage、Arch 与 HPC 包
 
 可分发的 AppImage 应在目标范围内最老的 glibc 环境中构建。1.1.0 的基线为 x86-64 Ubuntu 22.04、GCC 11.4、Qt 6.8.3、CMake 3.31.10、OpenSSL 3。[Linux 打包说明](linux-packaging.md) 给出了这套环境的 apt 和 Qt 安装命令。脚本依赖 Bash、Ninja、Python 3、QML 扫描器、Qt Wayland 等插件、`secret-tool`、`desktop-file-validate`、`mksquashfs` 和 linuxdeploy 所需工具。下面的 `QMAKE` 按该文档的目录设置。
 
 ```bash
 QMAKE="$HOME/Qt/6.8.3/gcc_64/bin/qmake" \
   bash scripts/package-appimage.sh build-linux-release dist/linux
-APPIMAGE_EXTRACT_AND_RUN=1 dist/linux/LinkDesk-1.2.7-linux-x86_64.AppImage --headless --version
+APPIMAGE_EXTRACT_AND_RUN=1 dist/linux/LinkDesk-1.2.8-linux-x86_64.AppImage --headless --version
 ```
 
 脚本将指定的构建目录配置为 `BUILD_TESTING=OFF`，查询 Qt 安装路径，从 `ui/qml` 收集依赖，并在临时 AppDir 中执行 `cmake --install`。首次使用时会下载并校验固定版本的 linuxdeploy 和 AppImage 启动器，缓存于 `${XDG_CACHE_HOME:-$HOME/.cache}/linkdesk-packaging`。脚本在镜像内试运行 `--headless --version` 后替换同名输出。AppImage 依赖宿主的 glibc、图形栈和字体。桌面密钥环与无头口令凭据的配置见 [无头服务器指南](linux-server.md)。
@@ -576,12 +576,16 @@ APPIMAGE_EXTRACT_AND_RUN=1 dist/linux/LinkDesk-1.2.7-linux-x86_64.AppImage --hea
 
 ```bash
 (cd packaging/arch && makepkg)
-pacman -Qlp dist/linux/archlinux/linkdesk-1.2.7-1-x86_64.pkg.tar.zst
+pacman -Qlp dist/linux/archlinux/linkdesk-1.2.8-1-x86_64.pkg.tar.zst
 ```
 
-`PKGDEST` 可指定其他输出目录。默认归档包含 `/usr/bin/linkdesk`、desktop entry、SVG 图标和 systemd 用户单元。用户服务的启用是单独的部署操作。核对 1.2.7 的发行包可运行 `(cd dist/linux && sha256sum -c LinkDesk-1.2.7-linux-SHA256SUMS)`。自行重建后应为自己的文件计算 SHA-256，记录源码提交、工具链及测试结果。
+`PKGDEST` 可指定其他输出目录。默认归档包含 `/usr/bin/linkdesk`、desktop entry、SVG 图标和 systemd 用户单元。用户服务的启用是单独的部署操作。核对 1.2.8 的发行包可运行 `(cd dist/linux && sha256sum -c LinkDesk-1.2.8-linux-SHA256SUMS)`。自行重建后应为自己的文件计算 SHA-256，记录源码提交、工具链及测试结果。
+
+HPC 包由同版本的 AppImage 生成，默认输出到 `dist/linux/hpc/`。其中的校时脚本供时间准确的电脑运行，不需要在集群安装系统程序。详见[集群兼容包的构建与校验](linux-hpc.md#构建与校验)。
 
 ### 查阅验收记录
+
+[1.2.8 发布与验收](release-1.2.8.md) 记录时钟偏差对照、双向文件校验和集群兼容包的使用范围。
 
 [1.2.7 发布与验收](release-1.2.7.md) 记录三端发行包、外部收件目录兼容性和保存失败后的重试验证。
 

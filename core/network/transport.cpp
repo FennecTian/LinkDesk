@@ -92,6 +92,9 @@ struct PeerSocket final : public QSslSocket {
     bool preferredDial = false;
     bool bandwidthOnly = false;
     bool bandwidthCapable = false;
+    // 两端各自分配接收时钟编号。样本随这个 socket 一同销毁，不能移用于其他通道。
+    QString localClockId, peerClockId;
+    qint64 peerClockOffset = 0;
     QString sendSample, receiveSample;
     qint64 sampleSent = 0, sampleAcked = 0, sampleReceived = 0, sampleStartNs = 0;
     QList<qint64> sampleEnds;
@@ -425,8 +428,10 @@ struct Transport::State {
 
     // HELLO 把协议版本、范围、设备号与此次拨号关联。接入方会回送发起者及其随机编号。
     void hello(PeerSocket *s) {
+        s->localClockId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         write(s, wire::FrameClass::Hello,
             { { u"v"_s, 1 }, { u"scope"_s, scope }, { u"id"_s, selfId }, { u"nonce"_s, s->nonce },
+                { u"clockId"_s, s->localClockId }, { u"clockMs"_s, elapsed.elapsed() },
                 { u"initiator"_s, s->initiator }, { u"hold"_s, localHold(s->id) },
                 { u"probe"_s, s->probe }, { u"testOnly"_s, s->explicitTest },
                 { u"speedVersion"_s, 1 }, { u"pathDial"_s, s->preferredDial },
@@ -614,6 +619,13 @@ struct Transport::State {
             }
         }
         s->greeted = true;
+        // 只使用本条 TLS 连接完成身份和方向校验后的样本。旧端会忽略新增字段。
+        const auto clockId = m.value(u"clockId"_s).toString();
+        const auto sample = m.value(u"clockMs"_s).toInteger(-1);
+        if (!QUuid(clockId).isNull() && sample >= 0 && sample < (1LL << 52)) {
+            s->peerClockId = clockId;
+            s->peerClockOffset = sample - elapsed.elapsed();
+        }
         // 把对端随 HELLO 声明的占用状态保存下来，后续 LEASE 可以更新它。
         s->remoteHold = m.value(u"hold"_s).toBool();
         if (!s->outbound) {
@@ -947,8 +959,16 @@ struct Transport::State {
                     retire(s, u"帧到达未获准的会话"_s);
                 } else if (f.type == wire::FrameClass::Heartbeat) {
                     // 收到 ping 才回 pong。心跳不更新业务空闲计时，两端仍可按策略释放通道。
-                    if (!f.map.value(u"pong"_s).toBool())
-                        write(s, f.type, { { u"pong"_s, true } });
+                    if (!f.map.value(u"pong"_s).toBool()) {
+                        write(s, f.type, { { u"pong"_s, true }, { u"clockMs"_s, elapsed.elapsed() },
+                            { u"echo"_s, f.map.value(u"pingMs"_s).toInteger(-1) } });
+                    } else if (!s->peerClockId.isEmpty()) {
+                        const auto sample = f.map.value(u"clockMs"_s).toInteger(-1);
+                        const auto rtt = s->lastHeard - s->lastPing;
+                        if (f.map.value(u"echo"_s).toInteger(-1) == s->lastPing && rtt >= 0 && rtt <= 5000
+                            && sample >= 0 && sample < (1LL << 52))
+                            s->peerClockOffset = sample - s->lastHeard + rtt / 2;
+                    }
                 } else if (f.type == wire::FrameClass::Lease) {
                     // hold 表示对端还有占用。收到对端的 idle 通知时，本机也必须没有占用才记为空闲关闭。
                     s->remoteHold = f.map.value(u"hold"_s).toBool();
@@ -1284,7 +1304,7 @@ struct Transport::State {
                 s->disconnectFromHost();
             } else if (s->greeted && now - s->lastPing > 15000) {
                 s->lastPing = now;
-                write(s, wire::FrameClass::Heartbeat, { });
+                write(s, wire::FrameClass::Heartbeat, { { u"pingMs"_s, now } });
             }
         }
         // 扫描离线邻居时先检查各自的下次拨号时间。常连与有占用的通道及时重试，轮询按约定周期执行。
@@ -1455,7 +1475,7 @@ QString Transport::createInvite(const QString &name, const QString &host, QStrin
         QUuid::createUuid().toRfc4122().toHex() + QUuid::createUuid().toRfc4122().toHex());
     d->inviteDeadline = d->elapsed.elapsed() + 300000;
     data[u"invite"_s] = d->inviteToken;
-    data[u"expires"_s] = QDateTime::currentSecsSinceEpoch() + 300;
+    data[u"expires"_s] = ProtocolClock::utcMs() / 1000 + 300;
     return QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact));
 }
 
@@ -1476,7 +1496,7 @@ bool Transport::requestPair(const QString &invite, const QString &localName, QSt
         || (!known.isEmpty() && known.value(u"fingerprint"_s) != pin))
         return fail(error, u"设备范围、封禁状态或既有配对指纹与邀请不符"_s);
     if (token.size() != 64 || !validHost(host) || port < 1 || port > 65535
-        || data.value(u"expires"_s).toLongLong() <= QDateTime::currentSecsSinceEpoch())
+        || data.value(u"expires"_s).toLongLong() <= ProtocolClock::utcMs() / 1000)
         return fail(error, u"邀请已过期或监听地址无效，请对方重新生成"_s);
     // 同一个目标已有请求等待答复时，保留原请求，避免界面出现多次配对。
     for (auto *s : std::as_const(d->sessions))
@@ -1962,6 +1982,18 @@ QStringList Transport::neighbors() const {
 }
 QStringList Transport::onlinePeers() const { return d->chosen.keys(); }
 bool Transport::isOnline(const QString &id) const { return d->chosen.contains(id); }
+ProtocolClock::Reference Transport::outgoingClock(const QString &target) const {
+    const auto *s = d->chosen.value(target);
+    if (s && !s->peerClockId.isEmpty())
+        return { s->peerClockId, d->elapsed.elapsed() + s->peerClockOffset };
+    return { { }, ProtocolClock::utcMs() };
+}
+ProtocolClock::Reference Transport::incomingClock(const QString &peer) const {
+    const auto *s = d->chosen.value(peer);
+    if (s && !s->peerClockId.isEmpty())
+        return { s->localClockId, d->elapsed.elapsed() };
+    return { { }, ProtocolClock::utcMs() };
+}
 void Transport::connectPeer(const QString &id, bool probe) { d->dial(id, probe, probe); }
 bool Transport::testConnection(const QString &id, QString *error) {
     if (!d->canUse(id))

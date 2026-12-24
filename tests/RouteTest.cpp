@@ -1,9 +1,26 @@
 // 在可重复的小图上验证同一投递的路径次序。边的限制写在各设备自己的邻居表里。
 #include "core/routing/Routes.h"
+#include "core/protocol/ProtocolClock.h"
 #include <QtTest>
 class RouteTest final : public QObject {
     Q_OBJECT
 private slots:
+    void deadlineWindow() {
+        const ProtocolClock::Reference receiver { "channel-A", 9876543 };
+        const ProtocolClock::Reference legacy { { }, 1798116583000LL };
+        for (const auto &ref : { receiver, legacy }) {
+            QCOMPARE(ref.deadline() - ref.ms, 60000);
+            QVERIFY(ref.accepts(ref.id, ref.ms));
+            QVERIFY(ref.accepts(ref.id, ref.ms + 120000));
+            QVERIFY(!ref.accepts(ref.id, ref.ms - 1));
+            QVERIFY(!ref.accepts(ref.id, ref.ms + 120001));
+            QVERIFY(!ref.accepts("other", ref.deadline()));
+        }
+        QVERIFY(!receiver.accepts({ }, receiver.deadline()));
+        QVERIFY(!legacy.accepts({ }, legacy.deadline() - 3153000));
+        QVERIFY(!legacy.accepts({ }, legacy.deadline() + 3153000));
+    }
+
     void forwardInAnyDirection() {
         QVariantMap snapshot { { "relay", true }, { "forwardAny", true } };
         QVERIFY(Routes::canForward(snapshot, "A", "C"));

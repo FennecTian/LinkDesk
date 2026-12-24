@@ -2,6 +2,8 @@
 
 一台服务器可以接收文件、主动发送文件，或者按方向为已授权的邻居中继。服务通过 TCP 与其他 LinkDesk 设备通信。管理员在本机或 SSH 会话中使用 `linkdesk --command` 操作同一台正在运行的服务器。配对、收件审批和最终回执都沿用桌面协议。
 
+旧版 Linux 集群可使用 [HPC x86-64 兼容包](linux-hpc.md)。与旧版设备互传或使用中继时，请保持各节点的 UTC 时间一致。
+
 ## 在 systemd 下运行
 
 安装 Arch 包后，以准备持有收件和设备身份的普通用户执行以下命令。首次部署创建随机解锁口令，已有口令应继续使用。请将口令与服务器资料分别备份。重启、升级和重装时都需要原来的口令才能打开原身份。
@@ -24,7 +26,7 @@ linkdesk --command state
 将 AppImage 保存在 `~/Applications/LinkDesk.AppImage`，并执行 `chmod +x ~/Applications/LinkDesk.AppImage`。按上节创建口令文件，然后将镜像一次性解包到独立的版本目录。服务与多条并发管理命令可同时从这里加载库和插件。没有 FUSE 时也按此方式部署。使用 `APPIMAGE_EXTRACT_AND_RUN=1` 时，只向临时启动器发送退出信号可能会留下服务进程。直接运行解包目录中的 `AppRun` 可让 systemd 管理实际服务。精简系统需要先安装程序加载时使用的共享库，Ubuntu Base 的依赖命令见[运行环境说明](linux-packaging.md#运行环境)。
 
 ```sh
-versiondir="$HOME/Applications/LinkDesk-1.2.7"
+versiondir="$HOME/Applications/LinkDesk-1.2.8"
 mkdir -p "$versiondir"
 (cd "$versiondir" && "$HOME/Applications/LinkDesk.AppImage" --appimage-extract)
 install -Dm644 "$versiondir/squashfs-root/usr/lib/systemd/user/linkdesk.service" "$HOME/.config/systemd/user/linkdesk.service"
@@ -32,12 +34,12 @@ systemctl --user daemon-reload
 systemctl --user edit linkdesk.service
 ```
 
-将以下配置写入覆盖文件，然后运行 `systemctl --user enable --now linkdesk.service`。管理命令里的 `linkdesk` 换为 `~/Applications/LinkDesk-1.2.7/squashfs-root/AppRun`。升级时解包至新版本目录，更新服务路径后重启。
+将以下配置写入覆盖文件，然后运行 `systemctl --user enable --now linkdesk.service`。管理命令里的 `linkdesk` 换为 `~/Applications/LinkDesk-1.2.8/squashfs-root/AppRun`。升级时解包至新版本目录，更新服务路径后重启。
 
 ```ini
 [Service]
 ExecStart=
-ExecStart=%h/Applications/LinkDesk-1.2.7/squashfs-root/AppRun --headless --profile %h/.local/share/linkdesk-server --socket %t/linkdesk/control.sock
+ExecStart=%h/Applications/LinkDesk-1.2.8/squashfs-root/AppRun --headless --profile %h/.local/share/linkdesk-server --socket %t/linkdesk/control.sock
 ```
 
 ## 配对、自动收件和发送
@@ -69,9 +71,9 @@ linkdesk --command state | jq '.result.messages[] | {id, deliveries}'
 
 按需将 `allow` 设为 `false` 可拒绝配对或撤销自动收件。手动审批附件时，运行 `linkdesk --command state | jq '.result.requests'`，再执行 `linkdesk --command accept --args '{"id":"附件 id","peer":"发送方 peer","allow":true}'`。发送方的 `deliveries[].code` 到达 `delivered` 时表示已获得最终回执。大文件的暂存配额和通道限额均可独立设置。
 
-从 1.2.3 起，新收件直接写入所选目录，重名时在扩展名前加 `(1)`、`(2)`。原名、实际路径和 SHA-256 可在本机资料的 `transfer.sqlite` 的 `inbox_files` 视图核对。1.2.7 与 1.2.3 使用相同数据库结构。从更早版本升级前，请停止服务并备份资料。
+从 1.2.3 起，新收件直接写入所选目录，重名时在扩展名前加 `(1)`、`(2)`。原名、实际路径和 SHA-256 可在本机资料的 `transfer.sqlite` 的 `inbox_files` 视图核对。1.2.8 与 1.2.3 使用相同数据库结构。从更早版本升级前，请停止服务并备份资料。
 
-若服务器收件在 100% 后提示“无法提交收件文件”，请将接收端升级到 1.2.7。部分 FUSE、9p 挂载不支持禁止覆盖的改名操作。程序会独占创建目标，后台复制并重新核对 SHA-256。在收到最终回执前，文件管理器可能已能看到尚未写完的文件。暂存件和目标同时存在时需要额外一份文件的可用空间。空间不足时可先用 `saveLocal` 指定新的可写收件目录，再在发送端重试原消息。已成功的收件不会移动，断线续传保留原来的目录。[修复与验收](release-1.2.7.md)
+若服务器收件在 100% 后提示“无法提交收件文件”，请将接收端升级到 1.2.7 或更高版本。部分 FUSE、9p 挂载不支持禁止覆盖的改名操作。程序会独占创建目标，后台复制并重新核对 SHA-256。在收到最终回执前，文件管理器可能已能看到尚未写完的文件。暂存件和目标同时存在时需要额外一份文件的可用空间。空间不足时可先用 `saveLocal` 指定新的可写收件目录，再在发送端重试原消息。已成功的收件不会移动，断线续传保留原来的目录。[修复与验收](release-1.2.7.md)
 
 如果发送端的 M4A 录音传完后显示“文件扩展名、文件头与声明类型不符”，请升级接收端的程序或更新服务的 `ExecStart` 路径，执行 `systemctl --user daemon-reload` 和 `systemctl --user restart linkdesk.service`。确认服务已重新上线，再在发送端重试原消息。已遭拒收的附件需要重新传输。
 

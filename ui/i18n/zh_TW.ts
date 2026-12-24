@@ -1819,6 +1819,14 @@
         <translation>端對端交握逾時</translation>
     </message>
     <message>
+        <source>建连请求已过期或时钟不匹配，请检查路径上各设备的时间</source>
+        <translation>連線要求已過期或時鐘不同步，請檢查路徑上各裝置的時間。</translation>
+    </message>
+    <message>
+        <source>未收到建连应答，请检查网络和两端时钟</source>
+        <translation>未收到連線回應，請檢查網路和兩端裝置的時間。</translation>
+    </message>
+    <message>
         <source>拓扑记录损坏</source>
         <translation>拓撲記錄已損毀</translation>
     </message>

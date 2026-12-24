@@ -106,6 +106,14 @@ Windows 和 Linux 在“设置 → 本机设置 → 收件目录”选择文件�
 
 设备卡片底部的“测试通道”会逐条测速，跳过未连接的仅连入通道，并选用本次实测最快的可用通道。同速优先无限制通道，全部失败时保留原选择。测速不受业务限速影响，每条通道最多发送 4 MiB 测试载荷，在计费网络上会产生流量。
 
+### 测速正常但发送停在等待连接
+
+点击消息上的“等待连接”，在“收件详情”里查看路径、原因和已确认字节数。测速只检查通道带宽。发送文件时，收件端还会检查建连请求是否在有效期内。
+
+如果已选到直连路径、确认字节数一直为零，且两台设备的时钟相差超过约一分钟，建议将两端都升级到 1.2.8。新版直连按本次连接计时。保留原文件，重开后队列会继续尝试。需要和旧版互传或经过中继时，请校准相关设备的系统时间。没有管理员权限的 Linux 集群可使用 [HPC 兼容包及校时脚本](linux-hpc.md)。
+
+气泡中只有一行路径文字时，请用回形针按钮选择附件，或把文件拖进会话。附件会显示文件名和大小。
+
 ### 管理设备和转发
 
 设备卡片的操作菜单提供“删除所有直接通道”和“删除设备”。前者保留配对，之后仍可给设备添加通道。选择“删除设备”并确认会撤销当前范围内的配对、停止该设备未完成的收发。原有历史和已收文件保留，再次连接需要重新配对。
@@ -149,7 +157,7 @@ Windows 和 Linux 在“设置 → 本机设置 → 收件目录”选择文件�
 
 ## 安装与升级注意事项
 
-从 1.2.3 至 1.2.6 任一版本升级到 1.2.7 不改变数据库结构。从 1.2.2 或更早版本升级时，会把当前网络范围的 `transfer.sqlite` 升级到版本 3。旧程序无法打开升级后的库。需要回退时，请在升级前退出应用，备份设备资料和收件目录。升级本身会保留旧收件的位置。
+从 1.2.3 至 1.2.7 任一版本升级到 1.2.8 不改变数据库结构。从 1.2.2 或更早版本升级时，会把当前网络范围的 `transfer.sqlite` 升级到版本 3。旧程序无法打开升级后的库。需要回退时，请在升级前退出应用，备份设备资料和收件目录。升级本身会保留旧收件的位置。
 
 ## 用新版 Windows 安装包升级
 
@@ -161,7 +169,7 @@ Windows 和 Linux 在“设置 → 本机设置 → 收件目录”选择文件�
 
 ## 在 Linux 桌面启动 AppImage
 
-没有 FUSE 时，可在单独的目录运行 `/镜像的绝对路径/LinkDesk-1.2.7-linux-x86_64.AppImage --appimage-extract`，以后从该目录启动 `./squashfs-root/AppRun`。没有桌面密钥环时，可按服务器指南创建私有口令文件，通过 `LINKDESK_PASSPHRASE_FILE` 指定路径。以后打开同一份设备资料时需要原来的凭据。[Linux 运行环境](linux-packaging.md#运行环境) · [发布包校验清单](https://github.com/FennecTian/LinkDesk/releases/download/v1.2.7/SHA256SUMS)
+没有 FUSE 时，可在单独的目录运行 `/镜像的绝对路径/LinkDesk-1.2.8-linux-x86_64.AppImage --appimage-extract`，以后从该目录启动 `./squashfs-root/AppRun`。没有桌面密钥环时，可按服务器指南创建私有口令文件，通过 `LINKDESK_PASSPHRASE_FILE` 指定路径。以后打开同一份设备资料时需要原来的凭据。[Linux 运行环境](linux-packaging.md#运行环境) · [发布包校验清单](https://github.com/FennecTian/LinkDesk/releases/download/v1.2.8/SHA256SUMS)
 
 <details>
 <summary>把 AppImage 加入 Linux 应用菜单</summary>
@@ -170,7 +178,7 @@ Windows 和 Linux 在“设置 → 本机设置 → 收件目录”选择文件�
 
 ```sh
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-install -Dm755 dist/linux/LinkDesk-1.2.7-linux-x86_64.AppImage "$HOME/Applications/LinkDesk.AppImage"
+install -Dm755 dist/linux/LinkDesk-1.2.8-linux-x86_64.AppImage "$HOME/Applications/LinkDesk.AppImage"
 install -Dm644 ui/assets/LinkDesk.svg "$data/icons/hicolor/scalable/apps/linkdesk.svg"
 desktop-file-install --dir="$data/applications" --set-key=Exec \
   --set-value="\"$HOME/Applications/LinkDesk.AppImage\"" packaging/linux/linkdesk.desktop
@@ -188,7 +196,7 @@ Windows 安装版可从“设置 → 应用 → 安装的应用”选择 LinkDes
 
 ## 传到 100% 后提示无法提交收件文件
 
-若发送方显示“无法提交收件文件，请检查目录权限和可用空间”，先把**接收文件的手机或平板**覆盖升级到 1.2.7 并打开 LinkDesk。保留发件原文件、原消息和配对记录。
+若发送方显示“无法提交收件文件，请检查目录权限和可用空间”，先把**接收文件的手机或平板**覆盖升级到 1.2.7 或更高版本并打开 LinkDesk。保留发件原文件、原消息和配对记录。
 
 1. 接收端可以继续使用原先的外部目录。若系统已撤销授权，在“设置 → 本机设置”重新授权，或点“切回内置目录”。
 2. 在发送端点原消息的“失败”，找到对应设备，点“重试”。接收端若弹出询问，确认接收。旧版保存失败后会清理暂存数据，因此失败的附件会从头传输。超过七天重试期限时请重新发送。
@@ -208,4 +216,4 @@ Windows 安装版可从“设置 → 应用 → 安装的应用”选择 LinkDes
 
 在“设置 → 关于”可查看当前运行的 LinkDesk 版本和完整的 MIT 许可证。“关于”位于“主题”下方。LinkDesk 自身的代码采用 MIT 许可证，随包提供的 Qt、OpenSSL 等组件沿用各自的许可证。[项目许可证](../LICENSE) · [MIT 标准文本](https://opensource.org/license/mit) · [Windows 第三方组件说明](../packaging/ThirdParty.txt)
 
-[开发者手册](developer_guide.md) · [Linux 无头服务器指南](linux-server.md) · [1.2.7 各平台发布与验收](release-1.2.7.md)
+[开发者手册](developer_guide.md) · [Linux 无头服务器指南](linux-server.md) · [1.2.8 各平台发布与验收](release-1.2.8.md)

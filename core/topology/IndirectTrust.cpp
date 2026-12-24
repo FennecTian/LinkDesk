@@ -1,8 +1,8 @@
 #include "IndirectTrust.h"
+#include "../protocol/ProtocolClock.h"
 #include "../protocol/wire.h"
 #include "Topology.h"
 #include <QCryptographicHash>
-#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQueue>
@@ -12,7 +12,7 @@
 
 namespace {
 constexpr qint64 lifetime = 5 * 60 * 1000;
-qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
+qint64 now() { return ProtocolClock::utcMs(); }
 QString nonce() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 bool fail(QString *error, const QString &message) {
     if (error)

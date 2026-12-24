@@ -1,5 +1,7 @@
 # Linux 发布包的构建与兼容性
 
+需要在 CentOS 7 上运行时，见[集群兼容包和传输校时](linux-hpc.md)。以下为通用 AppImage 的构建说明。
+
 本次 x86-64 AppImage 在 Ubuntu 22.04 的 glibc 2.35 环境中构建，使用 GCC 11.4、CMake 3.31.10、Qt 官方 6.8.3 套件和 Ubuntu 的 OpenSSL 3。Arch 包通过 `makepkg` 从同一份项目源码编译，使用发行版提供的 Qt 和 OpenSSL。桌面安装及卸载见[项目首页](../README.md)，服务配置见[无头服务器指南](linux-server.md)。
 
 ## 在 Ubuntu 22.04 复现 AppImage
@@ -23,7 +25,7 @@ aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O "$HOME/Qt" \
 QMAKE="$HOME/Qt/6.8.3/gcc_64/bin/qmake" bash scripts/package-appimage.sh
 ```
 
-脚本从 `ui/qml` 解析导入，收集 XCB、Wayland、桌面门户、SQLite、TLS 和图片插件。产物自带 OpenSSL 与 `secret-tool`。打包工具及 AppImage 启动器按固定版本下载并校验 SHA-256，缓存于 `${XDG_CACHE_HOME:-~/.cache}/linkdesk-packaging/`。构建目录与产物目录可分别作为脚本的第一、第二个参数传入。默认产物为 `dist/linux/LinkDesk-1.2.7-linux-x86_64.AppImage`。在更新的发行版上重新构建会改变运行库要求。
+脚本从 `ui/qml` 解析导入，收集 XCB、Wayland、桌面门户、SQLite、TLS 和图片插件。产物自带 OpenSSL 与 `secret-tool`。打包工具及 AppImage 启动器按固定版本下载并校验 SHA-256，缓存于 `${XDG_CACHE_HOME:-~/.cache}/linkdesk-packaging/`。构建目录与产物目录可分别作为脚本的第一、第二个参数传入。默认产物为 `dist/linux/LinkDesk-1.2.8-linux-x86_64.AppImage`。在更新的发行版上重新构建会改变运行库要求。
 
 ## 在 Arch Linux 构建原生包
 
@@ -34,16 +36,16 @@ cd packaging/arch
 makepkg -si
 ```
 
-默认产物在 `dist/linux/archlinux/linkdesk-1.2.7-1-x86_64.pkg.tar.zst`。从已有包安装可运行 `sudo pacman -U ./dist/linux/archlinux/linkdesk-1.2.7-1-x86_64.pkg.tar.zst`，卸载使用 `sudo pacman -R linkdesk`。可通过 makepkg 的 `PKGDEST` 选择其他输出目录。
+默认产物在 `dist/linux/archlinux/linkdesk-1.2.8-1-x86_64.pkg.tar.zst`。从已有包安装可运行 `sudo pacman -U ./dist/linux/archlinux/linkdesk-1.2.8-1-x86_64.pkg.tar.zst`，卸载使用 `sudo pacman -R linkdesk`。可通过 makepkg 的 `PKGDEST` 选择其他输出目录。
 
 ## 验证将要分发的两个程序
 
 从发布提交的同一份源码为两种包分别建立空构建目录。复制归档或切换源码树时，文件时间戳可能比已有目标文件早。可从项目根目录直接对生成的 AppImage 和解出的 Arch 程序执行下列验收。脚本为每个节点建立独立资料，运行结束后清理。
 
 ```bash
-APPIMAGE_EXTRACT_AND_RUN=1 python3 tests/indirect_trust.py dist/linux/LinkDesk-1.2.7-linux-x86_64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 python3 tests/indirect_trust.py dist/linux/LinkDesk-1.2.8-linux-x86_64.AppImage
 pkg_root=$(mktemp -d)
-bsdtar -xf dist/linux/archlinux/linkdesk-1.2.7-1-x86_64.pkg.tar.zst -C "$pkg_root"
+bsdtar -xf dist/linux/archlinux/linkdesk-1.2.8-1-x86_64.pkg.tar.zst -C "$pkg_root"
 python3 tests/indirect_trust.py "$pkg_root/usr/bin/linkdesk"
 ```
 

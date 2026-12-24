@@ -1,6 +1,6 @@
 # 从项目检出目录构建。常规安装：cd packaging/arch && makepkg -si
 pkgname=linkdesk
-pkgver=1.2.7
+pkgver=1.2.8
 pkgrel=1
 pkgdesc='Peer-to-peer file transfer for Qt desktops and headless servers'
 arch=('x86_64')

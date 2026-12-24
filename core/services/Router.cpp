@@ -2,14 +2,12 @@
 #include "Router.h"
 #include "../protocol/wire.h"
 #include <QCborArray>
-#include <QDateTime>
 #include <QRandomGenerator>
 #include <QUuid>
 #include <QtEndian>
 #include <limits>
 
 namespace {
-qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
 // 同一附件可能发往多台设备，按对端 UUID 和单项 ID 一起查找传输流。
 QString key(const QString &peer, const QString &item) { return peer + "/" + item; }
 // 正向操作由原始发件人发起，进度和回执等响应沿原路径返回。
@@ -146,7 +144,7 @@ bool Router::eligible(const Session &s, QString *why) const {
     return true;
 }
 void Router::attach(const Session &s) {
-    s->opened = now();
+    s->opened = m_clock.elapsed();
     m_active[s->id] = s;
     const int n = s->pos;
     // 为当前流占用两侧相邻会话。按需连接要等引用它的业务释放后才能空闲断开。
@@ -187,7 +185,7 @@ void Router::close(const Session &s, const QString &reason, const QString &skip,
     if (s->pos == 0 && !reason.isEmpty()) {
         // 发件方把出错的有向边冷却六秒，让同一任务有机会选到备用路径。
         if (!edge.isEmpty())
-            m_failed[edge] = now() + 6000;
+            m_failed[edge] = m_clock.elapsed() + 6000;
         m_transfer.routeStatus(s->item, target, reason, s->path.join(" → "));
     }
 }
@@ -227,7 +225,7 @@ void Router::sendFrame(const QString &target, const QCborMap &frame, qint64 data
     const auto rule = m_rules.value(target).toMap();
     QSet<QString> failed;
     for (auto it = m_failed.begin(); it != m_failed.end(); ++it)
-        if (it.value() > now())
+        if (it.value() > m_clock.elapsed())
             failed.insert(it.key());
     // 用完整单项的类型、大小和该目标的规则选路，同时跳过尚在冷却期的边。
     auto selection = Routes::select(m_graph, m_self, target, kind, bytes, rule, failed);
@@ -262,7 +260,7 @@ void Router::sendFrame(const QString &target, const QCborMap &frame, qint64 data
     s->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     s->item = item;
     s->kind = kind;
-    s->activity = now();
+    s->activity = m_clock.elapsed();
     s->bytes = bytes;
     s->path = selection.path;
     s->reason = selection.reason;
@@ -281,9 +279,14 @@ void Router::sendFrame(const QString &target, const QCborMap &frame, qint64 data
         }
     }
     // 签名正文写明范围、完整路径、单项类型、大小和截止时间，接入节点据此复核。
+    // 单跳（包括限速隧道）按接收方的时钟签名。跨中继时各跳核验同一份 UTC 声明。
+    const auto clock = s->path.size() == 2 ? m_net.outgoingClock(target)
+                                           : ProtocolClock::Reference { { }, ProtocolClock::utcMs() };
     QCborMap request { { "sid", s->id }, { "scope", m_scope }, { "direct", s->direct },
         { "path", QCborArray::fromStringList(s->path) }, { "item", item }, { "kind", kind },
-        { "size", bytes }, { "expires", now() + 60000 } };
+        { "size", bytes }, { "expires", clock.deadline() } };
+    if (!clock.id.isEmpty())
+        request.insert(QStringLiteral("clockId"), clock.id);
     auto body = request.toCborValue().toCbor();
     auto open = QCborMap { { "layer", "route" }, { "op", "OPEN" }, { "body", body },
         { "cert", m_net.identity().certificateDer() }, { "sig", m_net.identity().sign(body) } };
@@ -313,8 +316,7 @@ void Router::open(const QString &peer, const QCborMap &frame) {
     // 本机应在路径中且上一跳正是来帧的邻居。流号、有效期、活跃数量和无环条件也在此检查。
     if (m.value("scope") != m_scope || QUuid(id).isNull() || m_seen.contains(id) || m_active.contains(id)
         || m_active.size() >= 128 || path.size() < 2 || path.size() > 6 || pos < 1 || path[pos - 1] != peer
-        || QSet<QString>(path.begin(), path.end()).size() != path.size()
-        || m.value("expires").toLongLong() < now() || m.value("expires").toLongLong() > now() + 120000)
+        || QSet<QString>(path.begin(), path.end()).size() != path.size())
         return;
     // 签名必须来自路径首节点的证书，并覆盖刚才解析的原始字节。
     if (Identity::idFromCertificate(cert) != path.first()
@@ -326,6 +328,13 @@ void Router::open(const QString &peer, const QCborMap &frame) {
                                         : Identity::fingerprintOf(expected);
     if (pin.isEmpty() || pin != Identity::fingerprintOf(cert))
         return;
+    const auto clock = path.size() == 2 ? m_net.incomingClock(peer)
+                                        : ProtocolClock::Reference { { }, ProtocolClock::utcMs() };
+    if (!clock.accepts(m.value("clockId").toString(), request.value(QStringLiteral("expires")).toInteger(-1))) {
+        m_net.send(peer, QCborMap { { "layer", "route" }, { "op", "CLOSE" }, { "sid", id },
+            { "why", QStringLiteral("建连请求已过期或时钟不匹配，请检查路径上各设备的时间") } });
+        return;
+    }
     auto s = Session::create();
     s->id = id;
     s->item = m.value("item").toString();
@@ -337,9 +346,9 @@ void Router::open(const QString &peer, const QCborMap &frame) {
         return;
     s->pos = pos;
     s->path = path;
-    s->activity = now();
+    s->activity = m_clock.elapsed();
     // 记住已出现的流号两分钟，路径关闭后重复的 OPEN 仍会被识别。
-    m_seen[id] = now() + 120000;
+    m_seen[id] = s->activity + 120000;
     s->direct = m.value("direct").toBool();
     if (s->direct && path.size() != 2)
         return;
@@ -468,7 +477,7 @@ void Router::drain() {
                     // 按纳秒向上取整累加到该邻居的同方向总账，多个文件共享这个发送时刻。
                     m_creditAt[p.peer] = qMax(m_clock.nsecsElapsed(), m_creditAt.value(p.peer))
                         + (p.cost * 1000000000 + p.rate - 1) / p.rate;
-                m_active.value(p.stream)->activity = now();
+                m_active.value(p.stream)->activity = m_clock.elapsed();
                 m_lastWriter[p.peer] = p.stream;
             }
             m_buffered -= p.buffered;
@@ -590,7 +599,7 @@ void Router::receive(const QString &peer, const QCborMap &frame) {
             close(s, why);
             return;
         }
-        s->activity = now();
+        s->activity = m_clock.elapsed();
         if (op == "OPENED" && downstream) {
             s->directReady = true;
             pump(s);
@@ -608,7 +617,7 @@ void Router::receive(const QString &peer, const QCborMap &frame) {
     auto block = frame.value(QStringLiteral("data")).toByteArray();
     if (block.isEmpty() || block.size() > 48 * 1024)
         return;
-    s->activity = now();
+    s->activity = m_clock.elapsed();
     // 终端持有内层 TLS 状态，可以解出业务帧；中继只把收到的密文传到另一侧。
     if (s->tls) {
         if (!s->tls->input(block, &why)) {
@@ -639,7 +648,7 @@ void Router::receive(const QString &peer, const QCborMap &frame) {
     }
 }
 void Router::tick() {
-    auto time = now();
+    const auto time = m_clock.elapsed();
     for (auto it = m_seen.begin(); it != m_seen.end();)
         if (it.value() < time)
             it = m_seen.erase(it);
@@ -650,6 +659,8 @@ void Router::tick() {
         // 握手超时从建路计时；已无数据往来的流按最后活动时刻回收。
         if (s->tls && !s->tls->ready() && time - s->opened > 8000)
             close(s, QStringLiteral("端到端握手超时"));
+        else if (s->direct && !s->directReady && time - s->opened > 30000)
+            close(s, QStringLiteral("未收到建连应答，请检查网络和两端时钟"));
         else if (time - s->activity > 30000)
             close(s, { });
     }
